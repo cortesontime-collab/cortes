@@ -1,1 +1,1 @@
-Arquivos temporarios dos cortes (apagados depois de publicados).
+Cortes On Time: scripts e roteiro. Videos sao temporarios e removidos depois de agendados.
