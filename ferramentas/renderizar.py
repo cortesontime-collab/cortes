@@ -2,7 +2,9 @@
 
 Uso:
   python3 renderizar.py --src VIDEO --ini 12.3 --fim 110.0 --palavras transcricao.json \
-      --saida corte.mp4 --titulo "TEXTO DO TOPO" --marca "Ricardo Melo · @ricardomeloprosperidade" [--mb 23.5]
+      --saida corte.mp4 --titulo "TEXTO DO TOPO" --nome "Ricardo Melo" --arroba "@ricardomeloprosperidade" [--mb 23.5]
+  --nome/--arroba: faixa amarela grande com o nome (abaixo da legenda). --marca é o texto pequeno antigo.
+  Para live/webcam em que a pessoa se mexe, rode antes o seguir_rosto.py e passe o intermediário aqui.
 """
 import argparse, json, math, subprocess, tempfile
 from pathlib import Path
@@ -116,7 +118,7 @@ def quebrar(texto, max_chars=24):
     return linhas[:3]
 
 
-def gerar_ass(palavras, ini, fim, titulo, marca, caminho):
+def gerar_ass(palavras, ini, fim, titulo, marca, caminho, nome="", arroba=""):
     ps = [dict(p) for p in palavras if p["e"] > ini and p["s"] < fim]
     for p in ps:
         p["s"] = max(p["s"], ini) - ini
@@ -143,6 +145,8 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Leg,Montserrat,86,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1
 Style: Titulo,Montserrat,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,-1,0,0,0,100,100,0,0,3,18,0,8,70,70,150,1
 Style: Marca,Montserrat,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,0,0,3,10,0,8,60,60,330,1
+Style: Nome,Montserrat,74,&H00000000,&H00000000,&H0000E5FF,&H0000E5FF,-1,0,0,0,100,100,2,0,3,16,0,8,60,60,0,1
+Style: Arroba,Montserrat,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,3,12,0,8,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -153,9 +157,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if linhas:
         texto_titulo = "\\N".join(esc(l) for l in linhas)
         ev.append(f"Dialogue: 2,{ass_tempo(0)},{ass_tempo(dur)},Titulo,,0,0,0,,{texto_titulo}")
-    if marca:
+    if marca and not nome:
         y_marca = 150 + len(linhas) * 80 + (70 if linhas else 0)
         ev.append(f"Dialogue: 2,{ass_tempo(0)},{ass_tempo(dur)},Marca,,0,0,{y_marca},,{esc(marca)}")
+    if nome:
+        # faixa de nome grande (estilo letreiro de TV) logo abaixo da legenda, fora do rosto
+        ev.append(f"Dialogue: 3,{ass_tempo(0)},{ass_tempo(dur)},Nome,,0,0,0,,{{\\an8\\pos(540,1392)}}{esc(nome.upper())}")
+        if arroba:
+            ev.append(f"Dialogue: 3,{ass_tempo(0)},{ass_tempo(dur)},Arroba,,0,0,0,,{{\\an8\\pos(540,1512)}}{esc(arroba)}")
     for gr in grupos:
         txt = [esc(p["w"].upper()) for p in gr]
         for k, p in enumerate(gr):
@@ -175,7 +184,7 @@ def renderizar(a):
     palavras = json.loads(Path(a.palavras).read_text())["palavras"]
     tmp = Path(tempfile.mkdtemp(prefix="corte_"))
     ass = tmp / "leg.ass"
-    gerar_ass(palavras, a.ini, a.fim, a.titulo, a.marca, ass)
+    gerar_ass(palavras, a.ini, a.fim, a.titulo, a.marca, ass, a.nome, a.arroba)
 
     vf = (f"crop=w={cw}:h={h}:x='{expr_x(trechos)}':y=0,"
           f"scale={W_OUT}:{H_OUT}:flags=lanczos,setsar=1,ass={ass}")
@@ -204,5 +213,7 @@ if __name__ == "__main__":
     ap.add_argument("--saida", required=True)
     ap.add_argument("--titulo", default="")
     ap.add_argument("--marca", default="")
+    ap.add_argument("--nome", default="", help="nome grande em faixa amarela (ex.: Ricardo Melo)")
+    ap.add_argument("--arroba", default="", help="@ abaixo do nome (ex.: @ricardomeloprosperidade)")
     ap.add_argument("--mb", type=float, default=23.5)
     renderizar(ap.parse_args())
